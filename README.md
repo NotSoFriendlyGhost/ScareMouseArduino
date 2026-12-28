@@ -1,61 +1,68 @@
-# 🐭 ScareMouse Arduino
+# ScareMouse Arduino
 
-**ScareMouse Arduino** is the hardware interface for the ScareMouse research platform — a system developed to measure startle reflexes in mice for tinnitus studies at **Loyola University Chicago**.  
-This module handles **load cell readings** and **serial communication** with a computer or Raspberry Pi running the GUI software.
+Firmware for ScareMouse, a system that plays a sound for a mouse and measures how strongly it startles. I built it for tinnitus research with Professor Wei-Ming Yu at Loyola University Chicago.
 
----
+The Arduino reads the load cell under the mouse, draws the reading on a small screen and sends it over USB. The sound, the live graph and the spreadsheets are handled by the companion project, [ScareMousePi](https://github.com/NotSoFriendlyGhost/ScareMousePi).
 
-## ⚙️ Overview
+## Hardware
 
-The Arduino collects force data from a load cell using an **HX711 amplifier** and transmits it over serial whenever an **audio stimulus** is played.  
-By synchronizing movement data with sound playback, researchers can analyze the **startle reflex magnitude and timing** of test subjects.
+- Arduino Uno
+- Load cell and HX711 amplifier
+- SSD1306 OLED screen, 128 x 64, I2C address `0x3C` (optional)
+- Push button with a pull-down resistor
 
----
+| Part | Pin | Arduino |
+|---|---|---|
+| HX711 | DT (data) | 2 |
+| HX711 | SCK (clock) | 3 |
+| Button | Output, HIGH when pressed | 8 |
+| OLED | SDA | A4 |
+| OLED | SCL | A5 |
 
-## 🧩 Features
+The pins are set at the top of [`src/main.cpp`](src/main.cpp).
 
-- Reads precise force data from a **load cell** via HX711.  
-- Communicates with **Python-based GUI** or **Raspberry Pi** through serial.  
-- Timestamped data output for easy synchronization with auditory cues.  
-- Simple, modular code — easily adaptable for different experiment setups.  
+## Build and upload
 
----
+With [PlatformIO](https://platformio.org/):
 
-## 🔌 Hardware Setup
+```sh
+pio run                   # build
+pio run --target upload   # upload to a connected Uno
+pio device monitor        # watch the serial messages
+```
 
-| Component | Description |
-|------------|-------------|
-| **Arduino** | Main microcontroller for data collection |
-| **HX711** | Load cell amplifier module |
-| **Load Cell** | Measures subtle movement from the mouse |
-| **Speaker / Audio System** | Provides startle stimuli |
-| **Raspberry Pi / Computer** | Runs GUI and records data via serial |
+## Calibration
 
-Wiring and pin definitions are configurable within the source code.
+`CALIBRATION_FACTOR` in `src/main.cpp` belongs to one particular load cell, so it has to be found again for any other.
 
----
+1. Set the factor to `1`, upload, and start a trial with nothing on the load cell.
+2. Place a known weight on it and note the reading.
+3. Divide the reading by the weight. The result is the new factor.
 
-## 💻 Serial Communication
+Readings are in whatever unit the known weight was in.
 
-The Arduino continuously monitors the load cell and sends data packets to the connected computer or Raspberry Pi when the GUI triggers playback.  
-Each packet includes:
-timestamp, weightReading
+## Serial messages
 
-This allows precise correlation between auditory events and reflex intensity.
+115200 baud, one message per line.
 
----
+| Direction | Message | Meaning |
+|---|---|---|
+| To the Arduino | `S` | Set the load cell to zero and start a trial |
+| To the Arduino | `R` | Stop the trial |
+| From the Arduino | `READY` | The Arduino has started up |
+| From the Arduino | `START` | The trial has begun; its clock is at zero |
+| From the Arduino | `1062,3.47` | Milliseconds since `START`, then the reading |
+| From the Arduino | `STOP` | The trial has ended |
+| From the Arduino | `ERROR,...` | Something is wrong, such as an unplugged load cell |
 
-## 🧠 Research Context
+The button also starts and stops a trial, so the load cell can be checked without a computer.
 
-This project supports tinnitus research by providing an **objective, data-driven method** to evaluate treatment effectiveness.  
-Developed under the guidance of **Professor Wei-Ming Yu** at **Loyola University Chicago**, ScareMouse bridges hardware sensing and data visualization for biomedical experimentation.
+## Sampling rate
 
----
+The HX711 takes about 10 readings per second by default, or 80 with its RATE pin set high. A startle is brief, so 80 is the better choice where the board allows it. Redrawing the screen takes longer than the gap between readings at that speed, so leave the screen unplugged or some readings will be missed.
 
-## 🗂 Repository Structure
+## Status
 
-```text
-ScareMouseArduino/
-├── ScareMouseArduino.ino   # Main Arduino code
-├── README.md               # Project documentation
-└── /hardware               # Wiring diagrams, component references
+This is a research prototype. The firmware was reorganized in December 2026 and has not been tested on the hardware since. It needs the matching version of ScareMousePi. The earlier version is at commit [`4ef87ce`](https://github.com/NotSoFriendlyGhost/ScareMouseArduino/tree/4ef87ce).
+
+We presented the project at IEEE EMBC 2024: Caspar Y. Chen, Alice C. Yen and Wei-Ming Yu, "Designing Open-Source Systems for Assessing Tinnitus Relief in Mouse Models." The Arduino code shown on that poster reads the load cell through an analog Wheatstone bridge shield, which can be sampled faster. This repository has the HX711 version.
